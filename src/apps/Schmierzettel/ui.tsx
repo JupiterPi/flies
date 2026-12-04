@@ -199,8 +199,14 @@ function DueDateBadge({
   const urgent = dueAt < dayjs().add(2, "day").startOf("day").valueOf();
   return (
     <Badge
-      variant={urgent && !muted ? "destructive" : "outline"}
-      className={muted ? "text-muted-foreground" : undefined}
+      variant={muted ? "outline" : urgent ? "destructive" : "secondary"}
+      className={
+        muted
+          ? "text-muted-foreground"
+          : urgent
+            ? "border-destructive/60"
+            : "border-neutral-300/60 dark:border-white/40"
+      }
     >
       <IconCalendarDue />
       {formatDueDate(dueAt)}
