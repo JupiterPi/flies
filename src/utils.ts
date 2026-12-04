@@ -117,3 +117,14 @@ export function formatTimestampRelative(timestamp: number): string {
   dayjs.extend(calendar);
   return dayjs(timestamp).calendar(null);
 }
+
+/**
+ * Formats a due date, marking it as overdue once the timestamp has passed.
+ */
+export function formatDueDate(timestamp: number): string {
+  dayjs.extend(calendar);
+  if (timestamp < Date.now()) {
+    return `Overdue (${dayjs(timestamp).calendar()})`;
+  }
+  return `Due ${formatFutureTimestampRelative(timestamp)}`;
+}

@@ -1,8 +1,19 @@
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardFooter } from "#/components/ui/card";
 import { Textarea } from "#/components/ui/textarea";
-import { IconPlus } from "@tabler/icons-react";
-import { useState } from "react";
+import { Badge } from "#/components/ui/badge";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
+} from "#/components/ui/item";
+import { InlineEditInput } from "#/components/inline-edit-input";
+import { IconCalendarDue, IconPlus } from "@tabler/icons-react";
+import { useMemo, useState } from "react";
+import { formatDueDate, parseNaturalLanguageDate } from "#/utils";
+import dayjs from "dayjs";
 import { Masonry } from "masonic";
 import { useSchmierzettelData } from "./app";
 import { ArchivedNote, Note, Notification } from "./schema";
@@ -13,6 +24,8 @@ import {
   NotificationBadges,
   NtfyshConfigurer,
 } from "./notifications";
+
+// todo: review AI-generated changes on "feat(Schmierzettel): due dates"
 
 export function SchmierzettelUI() {
   const search = useSearch({ strict: false });
@@ -78,10 +91,23 @@ function SchmierzettelNotes({
   onCreateNote: () => void;
 }) {
   const { data, readonly } = useSchmierzettelData();
+  const sortedNotes = useMemo(
+    () =>
+      [...data.notes].sort((a, b) => {
+        // sort by due date, and the then those without by creation date
+        if (a.dueAt === undefined && b.dueAt === undefined) {
+          return a.createdAt - b.createdAt;
+        }
+        if (a.dueAt === undefined) return 1;
+        if (b.dueAt === undefined) return -1;
+        return a.dueAt - b.dueAt || a.createdAt - b.createdAt;
+      }),
+    [data.notes],
+  );
   return (
     <div className="typeset mt-4">
       <h1>Notes</h1>
-      {data.notes.length === 0 && (
+      {sortedNotes.length === 0 && (
         <div className="text-muted-foreground italic">No notes yet.</div>
       )}
       {!readonly && (
@@ -91,8 +117,8 @@ function SchmierzettelNotes({
       )}
       <div className="flex flex-wrap gap-4">
         <Masonry
-          key={data.notes.length} // trigger re-render when notes change, see error that is otherwise thrown
-          items={data.notes}
+          key={sortedNotes.map((note) => note.id).join("|")} // trigger re-render when the note set or order changes
+          items={sortedNotes}
           columnGutter={16}
           columnWidth={300}
           overscanBy={5}
@@ -139,6 +165,7 @@ function NoteCard({ note, onOpen }: { note: Note; onOpen: () => void }) {
             <span className="text-muted-foreground italic">Empty Note</span>
           )}
         </div>
+        {note.dueAt !== undefined && <DueDateBadge dueAt={note.dueAt} />}
         {note.notifications.length > 0 && (
           <NotificationBadges notifications={note.notifications} />
         )}
@@ -155,8 +182,98 @@ function ArchivedNoteCard({ note }: { note: ArchivedNote }) {
           {note.content}
           {/* archived notes can be assumed to be non-empty */}
         </div>
+        {note.dueAt !== undefined && <DueDateBadge dueAt={note.dueAt} muted />}
       </CardContent>
     </Card>
+  );
+}
+
+function DueDateBadge({
+  dueAt,
+  muted = false,
+}: {
+  dueAt: number;
+  muted?: boolean;
+}) {
+  // highlight notes due tomorrow or earlier
+  const urgent = dueAt < dayjs().add(2, "day").startOf("day").valueOf();
+  return (
+    <Badge
+      variant={urgent && !muted ? "destructive" : "outline"}
+      className={muted ? "text-muted-foreground" : undefined}
+    >
+      <IconCalendarDue />
+      {formatDueDate(dueAt)}
+    </Badge>
+  );
+}
+
+function EditableDueDate({
+  dueAt,
+  setDueAt,
+}: {
+  dueAt: number | undefined;
+  setDueAt: (dueAt: number | undefined) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      {dueAt !== undefined && (
+        <RemovableDueDate dueAt={dueAt} onRemove={() => setDueAt(undefined)} />
+      )}
+      <DueDateAdder
+        key={dueAt ?? "none"}
+        hasDueDate={dueAt !== undefined}
+        setDueAt={setDueAt}
+      />
+    </div>
+  );
+}
+
+function RemovableDueDate({
+  dueAt,
+  onRemove,
+}: {
+  dueAt: number;
+  onRemove: () => void;
+}) {
+  return (
+    <Item variant="outline" size="xs">
+      <ItemMedia variant="icon">
+        <IconCalendarDue />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{formatDueDate(dueAt)}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Button variant="outline" size="sm" onClick={onRemove}>
+          Remove
+        </Button>
+      </ItemActions>
+    </Item>
+  );
+}
+
+function DueDateAdder({
+  hasDueDate,
+  setDueAt,
+}: {
+  hasDueDate: boolean;
+  setDueAt: (dueAt: number) => void;
+}) {
+  return (
+    <InlineEditInput
+      placeholder={hasDueDate ? "Change due date..." : "Add Due Date"}
+      value=""
+      validate={(value) =>
+        value.trim() === "" || parseNaturalLanguageDate(value)
+          ? "valid"
+          : { error: "Could not understand that date." }
+      }
+      onSave={(value) => {
+        const dueAt = parseNaturalLanguageDate(value)?.getTime();
+        if (dueAt !== undefined) setDueAt(dueAt);
+      }}
+    />
   );
 }
 
@@ -185,6 +302,7 @@ function CaptureOrEditNoteDialog({
   const [notifications, setNotifications] = useState<Notification[]>(
     existingNote?.notifications || [],
   );
+  const [dueAt, setDueAt] = useState<number | undefined>(existingNote?.dueAt);
   return (
     <Card className="mt-4 w-full mx-auto max-w-[500px] [--card-spacing:--spacing(4)]">
       <CardContent className="flex flex-col gap-4">
@@ -194,6 +312,7 @@ function CaptureOrEditNoteDialog({
           onChange={(e) => setNoteTextInput(e.target.value)}
           cols={30}
         />
+        <EditableDueDate dueAt={dueAt} setDueAt={setDueAt} />
         <EditableNotificationsList
           notifications={notifications}
           setNotifications={setNotifications}
@@ -226,12 +345,14 @@ function CaptureOrEditNoteDialog({
                   id: existingNote.id,
                   content: noteTextInput,
                   timestamp: Date.now(),
+                  dueAt: dueAt ?? null,
                   notifications,
                 });
               } else {
                 dispatchOperation("addNote", {
                   content: noteTextInput,
                   timestamp: Date.now(),
+                  dueAt,
                   notifications,
                 });
               }

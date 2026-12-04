@@ -14,6 +14,7 @@ export const Note = z.object({
   createdAt: z.number(),
   modifiedAt: z.number(),
   content: z.string(),
+  dueAt: z.number().optional(),
   notifications: z.array(Notification).default([]),
 });
 export type Note = z.infer<typeof Note>;
@@ -22,6 +23,7 @@ export const ArchivedNote = z.object({
   id: z.string(),
   archivedAt: z.number(),
   content: z.string(),
+  dueAt: z.number().optional(),
 });
 export type ArchivedNote = z.infer<typeof ArchivedNote>;
 
@@ -47,6 +49,7 @@ export const operations = createOperations<SchmierzettelData>()({
     input: z.object({
       content: z.string(),
       timestamp: z.number(),
+      dueAt: z.number().optional(),
       notifications: z.array(Notification).optional(),
     }),
     handler: (data, input) =>
@@ -56,6 +59,7 @@ export const operations = createOperations<SchmierzettelData>()({
             createdAt: input.timestamp,
             modifiedAt: input.timestamp,
             content: input.content,
+            dueAt: input.dueAt,
             notifications: input.notifications ?? [],
           } satisfies z.input<Note>),
         );
@@ -66,6 +70,7 @@ export const operations = createOperations<SchmierzettelData>()({
       id: z.string(),
       content: z.string(),
       timestamp: z.number(),
+      dueAt: z.number().nullable().optional(),
       notifications: z.array(Notification).optional(),
     }),
     handler: (data, input) =>
@@ -74,6 +79,13 @@ export const operations = createOperations<SchmierzettelData>()({
         if (!note) return;
         note.content = input.content;
         note.modifiedAt = input.timestamp;
+        if (input.dueAt !== undefined) {
+          if (input.dueAt === null) {
+            delete note.dueAt;
+          } else {
+            note.dueAt = input.dueAt;
+          }
+        }
         if (input.notifications) {
           note.notifications = input.notifications;
         }
@@ -91,6 +103,7 @@ export const operations = createOperations<SchmierzettelData>()({
           id: note.id,
           archivedAt: input.timestamp,
           content: note.content,
+          dueAt: note.dueAt,
         });
       }),
   }),
