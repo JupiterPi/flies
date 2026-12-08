@@ -9,6 +9,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "#/components/ui/item";
+import { LinkifiedText } from "#/components/clickable-links";
 import { InlineEditInput } from "#/components/inline-edit-input";
 import { IconCalendarDue, IconPlus } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
@@ -160,7 +161,7 @@ function NoteCard({ note, onOpen }: { note: Note; onOpen: () => void }) {
     >
       <CardContent className="flex-1 overflow-y-auto flex flex-col gap-2">
         <div className="whitespace-pre-line">
-          {note.content}
+          <LinkifiedText text={note.content} />
           {note.content.trim().length === 0 && (
             <span className="text-muted-foreground italic">Empty Note</span>
           )}
@@ -179,7 +180,7 @@ function ArchivedNoteCard({ note }: { note: ArchivedNote }) {
     <Card size="sm" className="w-full h-fit">
       <CardContent className="flex-1 overflow-y-auto flex flex-col gap-2">
         <div className="whitespace-pre-line text-muted-foreground">
-          {note.content}
+          <LinkifiedText text={note.content} />
           {/* archived notes can be assumed to be non-empty */}
         </div>
         {note.dueAt !== undefined && <DueDateBadge dueAt={note.dueAt} muted />}
